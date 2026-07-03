@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>규정 신구대조 · 개정 대조표 작업대</title>
+<link rel="stylesheet" href="css/main.css" />
+
+<!-- 문서 파싱 라이브러리 (CDN · 선택). 인터넷이 없어도 TXT·붙여넣기는 동작합니다. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+</head>
+<body>
+
+<!-- ===== 글로벌 바 ===== -->
+<div class="globalbar">
+  <span class="gb-title">규정 신구대조</span>
+  <span class="gb-sub">총무·인사 규정 개정 작업대</span>
+  <span class="gb-right">
+    <button class="gicon" id="btn-settings" type="button" title="AI 설정" aria-label="AI 설정">⚙︎</button>
+  </span>
+</div>
+
+<main>
+  <!-- ======================================================================
+       화면 1 · 프로젝트 대시보드
+       ====================================================================== -->
+  <section id="view-dashboard">
+    <header class="dash-hero">
+      <h1>개정 작업을,<br>프로젝트로 관리하세요.</h1>
+      <p>규정별·개정 차수별로 문서와 신구대조표를 한곳에 보관합니다. 브라우저를 닫았다 열어도 이어서 작업할 수 있습니다.</p>
+    </header>
+
+    <div class="dash-toolbar">
+      <input class="dash-search" id="dash-search" type="search" placeholder="규정명·개정차수로 검색" aria-label="프로젝트 검색" />
+      <select class="dash-sort" id="dash-sort" aria-label="정렬 기준">
+        <option value="updated">최근 수정순</option>
+        <option value="created">생성순</option>
+        <option value="name">이름순</option>
+      </select>
+      <button class="btn btn-plain btn-sm" id="btn-import" type="button">가져오기(JSON)</button>
+      <input type="file" id="file-import" accept="application/json,.json" hidden />
+      <button class="btn btn-primary" id="btn-new" type="button">＋ 새 프로젝트</button>
+    </div>
+
+    <div class="project-grid" id="project-grid" aria-live="polite"></div>
+  </section>
+
+  <!-- ======================================================================
+       화면 2 · 프로젝트 (4단계 워크플로)
+       ====================================================================== -->
+  <section id="view-project" class="hidden">
+    <div class="proj-header">
+      <button class="proj-back" id="btn-back" type="button">‹ 프로젝트 목록</button>
+      <div class="proj-meta">
+        <input class="proj-name-input" id="proj-name" aria-label="프로젝트 이름" />
+        <div class="proj-fields">
+          <input id="proj-reg" placeholder="규정명 (예: 임직원 복무규정)" aria-label="규정명" />
+          <input id="proj-rev" placeholder="개정 차수 (예: 제3차 개정)" aria-label="개정 차수" />
+          <select id="proj-status" aria-label="상태">
+            <option value="draft">작성중</option>
+            <option value="review">검토중</option>
+            <option value="done">완료</option>
+          </select>
+        </div>
+      </div>
+      <div class="save-ind saved" id="save-indicator">저장됨</div>
+    </div>
+
+    <nav class="stepper" id="stepper" aria-label="작업 단계"></nav>
+
+    <!-- ---------- 단계 0 · 문서 입력 ---------- -->
+    <div id="step-0" class="hidden">
+      <div class="card">
+        <h2>문서 입력</h2>
+        <p class="hint">개정 전(현행)과 개정 후(개정안) 문서를 각각 올리세요. .docx · .pdf · .xlsx · .txt 지원, 텍스트 붙여넣기도 됩니다.</p>
+        <div class="uploads">
+          <div>
+            <div class="drop old" id="drop-old" tabindex="0" role="button" aria-label="개정 전 문서 올리기">
+              <span class="badge old">개정 전 · 현행</span>
+              <div class="big">파일을 끌어다 놓거나 클릭</div>
+              <div class="sub">.docx · .pdf · .xlsx · .txt</div>
+              <div class="fname" id="fname-old"></div>
+              <input type="file" id="file-old" accept=".docx,.pdf,.xlsx,.xls,.txt" />
+            </div>
+            <div class="statusline" id="status-old"></div>
+            <button class="btn btn-plain btn-sm paste-toggle" data-paste="old" type="button">✎ 텍스트 직접 붙여넣기</button>
+            <div class="paste-area" id="paste-old-wrap">
+              <textarea class="paste" id="paste-old" placeholder="현행 규정 전문을 붙여넣으세요. 예: 제1조(목적) …"></textarea>
+              <div class="btnrow" style="margin-top:8px">
+                <button class="btn btn-ghost btn-sm" data-applypaste="old" type="button">이 텍스트로 적용</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="drop new" id="drop-new" tabindex="0" role="button" aria-label="개정 후 문서 올리기">
+              <span class="badge new">개정 후 · 개정안</span>
+              <div class="big">파일을 끌어다 놓거나 클릭</div>
+              <div class="sub">.docx · .pdf · .xlsx · .txt</div>
+              <div class="fname" id="fname-new"></div>
+              <input type="file" id="file-new" accept=".docx,.pdf,.xlsx,.xls,.txt" />
+            </div>
+            <div class="statusline" id="status-new"></div>
+            <button class="btn btn-plain btn-sm paste-toggle" data-paste="new" type="button">✎ 텍스트 직접 붙여넣기</button>
+            <div class="paste-area" id="paste-new-wrap">
+              <textarea class="paste" id="paste-new" placeholder="개정안 전문을 붙여넣으세요."></textarea>
+              <div class="btnrow" style="margin-top:8px">
+                <button class="btn btn-ghost btn-sm" data-applypaste="new" type="button">이 텍스트로 적용</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="btnrow" style="margin-top:20px">
+          <button class="btn btn-primary" id="btn-run" type="button" disabled>대조 실행 →</button>
+          <button class="btn btn-plain" id="btn-sample" type="button">예시 데이터 넣어보기</button>
+          <button class="btn btn-plain" id="btn-clear" type="button">초기화</button>
+          <span class="count-pill" id="ready-hint">두 문서가 준비되면 대조를 실행할 수 있습니다.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- 단계 1 · 대조 검토 ---------- -->
+    <div id="step-1" class="hidden">
+      <div class="card">
+        <div class="compare-head">
+          <div>
+            <h2>대조 검토</h2>
+            <p class="hint" style="margin:2px 0 0">조문(제N조) 단위로 정렬했습니다. 자동 매칭이 틀렸다면 ‘분리 / 아래와 묶기’로 바로잡으세요.</p>
+          </div>
+          <div class="legend">
+            <span class="chip"><span class="sw del"></span>삭제·현행만</span>
+            <span class="chip"><span class="sw add"></span>신설</span>
+            <span class="chip"><span class="sw mod"></span>자구수정</span>
+          </div>
+        </div>
+        <div class="btnrow no-print" style="margin-bottom:14px">
+          <label class="check-lbl"><input type="checkbox" id="sync-scroll" checked /> 스크롤 동기화</label>
+          <label class="check-lbl"><input type="checkbox" id="changed-only" /> 변경된 조문만</label>
+          <button class="btn btn-primary btn-sm" id="btn-to-table" type="button" style="margin-left:auto">대조표 편집 →</button>
+        </div>
+        <div class="compare-layout">
+          <aside class="cmp-nav" id="cmp-nav" aria-label="조문 목록"></aside>
+          <div class="compare-main">
+            <div class="diff-grid">
+              <div class="diff-col left">
+                <div class="col-title left">현행 (개정 전)</div>
+                <div class="diff-scroll" id="scroll-old"></div>
+              </div>
+              <div class="diff-col right">
+                <div class="col-title right">개정안 (개정 후)</div>
+                <div class="diff-scroll" id="scroll-new"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- 단계 2 · 대조표 편집 ---------- -->
+    <div id="step-2" class="hidden">
+      <div class="card">
+        <h2>신구대조표 편집</h2>
+        <p class="hint">표준 서식(현행 · 개정안 · 비고)입니다. 셀을 눌러 직접 수정하면 자동 저장됩니다.</p>
+        <div class="table-toolbar no-print">
+          <div class="switch" role="group" aria-label="표시 범위">
+            <button data-scope="changed" aria-pressed="true" type="button">변경된 조문만</button>
+            <button data-scope="all" aria-pressed="false" type="button">전체 보기</button>
+          </div>
+          <span class="count-pill" id="table-count"></span>
+          <button class="btn btn-plain btn-sm" id="btn-ai-open" type="button">AI 개정 지원</button>
+          <button class="btn btn-plain btn-sm" id="btn-ai-polish" type="button">선택 문구 AI 다듬기</button>
+          <button class="btn btn-ghost btn-sm" id="btn-recalc" type="button">편집 내용으로 재계산</button>
+        </div>
+        <div class="print-title">신 · 구 조 문 대 조 표</div>
+        <div class="std-wrap">
+          <table class="std">
+            <colgroup><col style="width:41%"><col style="width:41%"><col style="width:18%"></colgroup>
+            <thead><tr><th>현　행</th><th>개　정　안</th><th>비　고</th></tr></thead>
+            <tbody id="std-body"></tbody>
+          </table>
+        </div>
+        <p class="edit-note">개정안을 고친 뒤 <strong>‘편집 내용으로 재계산’</strong>을 누르면 대조와 비고가 다시 계산됩니다. 문구를 드래그 선택하고 <strong>‘선택 문구 AI 다듬기’</strong>로 자구를 정비할 수 있습니다.</p>
+        <div class="btnrow" style="margin-top:16px">
+          <button class="btn btn-primary btn-sm" id="btn-to-export" type="button">내보내기 →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- 단계 3 · 내보내기 ---------- -->
+    <div id="step-3" class="hidden">
+      <div class="card">
+        <h2>내보내기</h2>
+        <p class="hint">현재 신구대조표(편집 내용 포함)를 여러 형식으로 저장하거나 붙여넣을 수 있습니다.</p>
+        <div class="export-grid">
+          <button class="exp-btn" data-exp="html" type="button"><span class="t">HTML 파일</span><span class="d">서식 포함 웹 문서</span></button>
+          <button class="exp-btn" data-exp="word" type="button"><span class="t">Word (.doc)</span><span class="d">한글/워드에서 열기</span></button>
+          <button class="exp-btn" data-exp="excel" type="button"><span class="t">Excel (.xlsx)</span><span class="d">표 계산용 시트</span></button>
+          <button class="exp-btn" data-exp="print" type="button"><span class="t">인쇄 · PDF</span><span class="d">인쇄 대화상자에서 PDF</span></button>
+          <button class="exp-btn" data-exp="clip" type="button"><span class="t">클립보드 복사</span><span class="d">HWP·표에 붙여넣기</span></button>
+        </div>
+        <p class="edit-note" style="margin-top:14px">클립보드 복사 후 한글(HWP)에서는 <strong>편집 → 골라 붙이기 → ‘HTML’</strong>을 선택하면 표 서식이 유지됩니다.</p>
+
+        <div style="margin-top:26px; padding-top:22px; border-top:1px solid var(--hairline)">
+          <h2 style="font-size:19px">개정 이유 · 주요 골자</h2>
+          <p class="hint">개정 보고서에 첨부하는 부속 문서입니다. AI 초안을 받아 직접 다듬을 수 있습니다.</p>
+          <div class="btnrow"><button class="btn btn-ghost btn-sm" id="btn-gen-reason" type="button">AI 초안 생성</button></div>
+          <div class="rg-grid">
+            <div><label class="fld" for="exp-reason">개정 이유</label><textarea class="inp" id="exp-reason" placeholder="개정이유: …"></textarea></div>
+            <div><label class="fld" for="exp-gist">주요 골자</label><textarea class="inp" id="exp-gist" placeholder="주요골자: …"></textarea></div>
+          </div>
+          <div class="inc-row"><input type="checkbox" id="inc-reason" /> <label for="inc-reason">내보낼 때 개정 이유·주요 골자 포함</label></div>
+        </div>
+
+        <div class="btnrow" style="margin-top:22px; padding-top:18px; border-top:1px solid var(--hairline)">
+          <button class="btn btn-plain btn-sm" id="btn-export-json" type="button">프로젝트 백업(JSON 내보내기)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== 모듈 로드 (file:// 대응: 일반 script + window.App 네임스페이스) ===== -->
+<script src="js/ui.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/parser.js"></script>
+<script src="js/diff.js"></script>
+<script src="js/table.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
